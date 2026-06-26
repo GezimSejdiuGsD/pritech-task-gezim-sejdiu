@@ -2,10 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Controller;
+use Illuminate\Http\Request;
 use App\Models\Issue;
 use App\Models\Project;
 use App\Models\Tag;
-use Illuminate\Http\Request;
 
 class IssueController extends Controller
 {
@@ -13,28 +14,35 @@ class IssueController extends Controller
     {
         $query = Issue::with(['project', 'tags']);
 
-        if ($request->filled('status')) {
-            $query->where('status', $request->status);
-        }
-        if ($request->filled('priority')) {
-            $query->where('priority', $request->priority);
-        }
-        if ($request->filled('tag_id')) {
-            $query->whereHas('tags', function ($q) use ($request) {
-                $q->where('tags.id', $request->tag_id);
+        // Implement text search condition parameters
+        if ($request->filled('search')) {
+            $search = $request->search;
+            $query->where(function($q) use ($search) {
+                $q->where('title', 'like', "%{$search}%")
+                ->orWhere('description', 'like', "%{$search}%");
             });
         }
 
-        $issues = $query->latest()->get();
-        $tags = Tag::all();
+        // Standard filter drop downs
+        if ($request->filled('status')) $query->where('status', $request->status);
+        if ($request->filled('priority')) $query->where('priority', $request->priority);
 
+        $issues = $query->latest()->get();
+
+        if ($request->ajax()) {
+            return response()->json(['issues' => $issues]);
+        }
+
+        $tags = Tag::all();
         return view('issues.index', compact('issues', 'tags'));
     }
 
     public function create()
     {
         $projects = Project::all();
-        return view('issues.create', compact('projects'));
+        $tags = Tag::all();
+        
+        return view('issues.create', compact('projects', 'tags'));
     }
 
     public function store(Request $request)
@@ -46,9 +54,15 @@ class IssueController extends Controller
             'status' => 'required|in:open,in_progress,closed',
             'priority' => 'required|in:low,medium,high',
             'due_date' => 'nullable|date',
+            'tags' => 'nullable|array',    
+            'tags.*' => 'exists:tags,id',
         ]);
 
-        Issue::create($validated);
+        $issue = Issue::create($validated);
+
+        if ($request->has('tags')) {
+            $issue->tags()->sync($request->tags);
+        }
 
         return redirect()->route('issues.index')->with('success', 'Issue created successfully.');
     }
@@ -64,7 +78,9 @@ class IssueController extends Controller
     public function edit(Issue $issue)
     {
         $projects = Project::all();
-        return view('issues.edit', compact('issue', 'projects'));
+        $tags = Tag::all(); 
+
+        return view('issues.edit', compact('issue', 'projects', 'tags'));
     }
 
     public function update(Request $request, Issue $issue)
@@ -87,5 +103,18 @@ class IssueController extends Controller
     {
         $issue->delete();
         return redirect()->route('issues.index')->with('success', 'Issue deleted successfully.');
+    }
+
+    public function toggleUser(Request $request, Issue $issue)
+    {
+        $request->validate(['user_id' => 'required|exists:users,id']);
+
+        $result = $issue->users()->toggle($request->user_id);
+        
+        return response()->json([
+            'success' => true,
+            'assigned' => count($result['attached']) > 0,
+            'current_users' => $issue->users()->get(['users.id', 'users.name'])
+        ]);
     }
 }

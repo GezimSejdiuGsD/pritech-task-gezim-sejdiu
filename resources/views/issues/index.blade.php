@@ -12,6 +12,12 @@
     <div class="bg-white border border-gray-200 rounded-xl p-4 shadow-xs">
         <form action="{{ route('issues.index') }}" method="GET" class="grid grid-cols-1 sm:grid-cols-4 gap-4 items-end">
             
+            <div class="col-span-1 sm:col-span-4 border-b border-gray-100 pb-3 mb-2">
+                <label for="search-input" class="block text-xs font-semibold text-gray-600 uppercase tracking-wider">Live Search Tickets</label>
+                <input type="text" id="search-input" placeholder="Type keywords to look up title or context summaries..." 
+                       class="w-full mt-1 px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-hidden focus:ring-2 focus:ring-indigo-500 bg-white">
+            </div>
+
             <div>
                 <label for="status" class="block text-xs font-semibold text-gray-600 uppercase tracking-wider">Status</label>
                 <select id="status" name="status" class="w-full mt-1 px-3 py-2 border border-gray-300 rounded-md bg-white text-sm focus:outline-hidden focus:ring-2 focus:ring-indigo-500">
@@ -76,7 +82,7 @@
                         <th class="px-6 py-3 text-right">Action</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-gray-200 bg-white">
+                <tbody id="issues-table-body" class="divide-y divide-gray-200 bg-white">
                     @foreach($issues as $issue)
                         <tr class="hover:bg-gray-50 transition-colors">
                             <td class="px-6 py-4 max-w-xs sm:max-w-md">
@@ -139,3 +145,103 @@
     @endif
 </div>
 @endsection
+
+@push('scripts')
+<script>
+    let debounceTimer;
+
+    document.getElementById('search-input').addEventListener('input', function() {
+        clearTimeout(debounceTimer);
+        const query = this.value;
+
+        // Delay executing request by 300ms to wait until user pauses typing
+        debounceTimer = setTimeout(() => {
+            executeSearch(query);
+        }, 300);
+    });
+
+    async function executeSearch(searchString) {
+        const tableBody = document.getElementById('issues-table-body');
+        
+        // Pull extra active filter parameters dynamically to preserve compound sorting state
+        const status = document.getElementById('status').value;
+        const priority = document.getElementById('priority').value;
+        const tagId = document.getElementById('tag_id').value;
+
+        const url = `/issues?search=${encodeURIComponent(searchString)}&status=${status}&priority=${priority}&tag_id=${tagId}`;
+        
+        try {
+            const response = await fetch(url, {
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            });
+            const data = await response.json();
+
+            tableBody.innerHTML = '';
+
+            if (data.issues.length === 0) {
+                tableBody.innerHTML = `<tr><td colspan="6" class="px-6 py-12 text-center text-sm text-gray-400 italic">No issues match those matching keywords.</td></tr>`;
+                return;
+            }
+
+            data.issues.forEach(issue => {
+                const statusLabel = issue.status.replace('_', ' ').replace(/\b\w/g, c => c.toUpperCase());
+                const priorityLabel = issue.priority.charAt(0).toUpperCase() + issue.priority.slice(1);
+                
+                let statusClasses = '';
+                if (issue.status === 'open') statusClasses = 'bg-blue-50 text-blue-700 border border-blue-100';
+                else if (issue.status === 'in_progress') statusClasses = 'bg-amber-50 text-amber-700 border border-amber-100';
+                else if (issue.status === 'closed') statusClasses = 'bg-emerald-50 text-emerald-700 border border-emerald-100';
+
+                let priorityClasses = '';
+                if (issue.priority === 'high') priorityClasses = 'bg-red-50 text-red-700 border border-red-100';
+                else if (issue.priority === 'medium') priorityClasses = 'bg-orange-50 text-orange-700 border border-orange-100';
+                else if (issue.priority === 'low') priorityClasses = 'bg-gray-100 text-gray-700 border border-gray-200';
+
+                let tagsHTML = '';
+                if (issue.tags && issue.tags.length > 0) {
+                    issue.tags.forEach(tag => {
+                        tagsHTML += `<span class="px-1.5 py-0.5 rounded-md text-xxs font-medium border border-gray-100" style="background-color: ${tag.color || '#F3F4F6'}; color: #1F2937;">${tag.name}</span> `;
+                    });
+                } else {
+                    tagsHTML = '<span class="text-xs text-gray-400 italic">-</span>';
+                }
+
+                const row = `
+                    <tr class="hover:bg-gray-50 transition-colors">
+                        <td class="px-6 py-4 max-w-xs sm:max-w-md">
+                            <div class="font-semibold text-gray-900 truncate">
+                                <a href="/issues/${issue.id}" class="hover:text-indigo-600 transition-colors">${issue.title}</a>
+                            </div>
+                            <div class="text-xs text-gray-400 truncate mt-0.5">
+                                Due: ${issue.due_date ? new Date(issue.due_date).toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'}) : 'None Assigned'}
+                            </div>
+                        </td>
+                        <td class="px-6 py-4 hidden md:table-cell truncate max-w-xs font-medium text-gray-500">
+                            <a href="/projects/${issue.project_id}" class="hover:underline hover:text-gray-900">${issue.project ? issue.project.name : '-'}</a>
+                        </td>
+                        <td class="px-6 py-4 text-center whitespace-nowrap">
+                            <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold ${statusClasses}">
+                                ${statusLabel}
+                            </span>
+                        </td>
+                        <td class="px-6 py-4 text-center whitespace-nowrap">
+                            <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold ${priorityClasses}">
+                                ${priorityLabel}
+                            </span>
+                        </td>
+                        <td class="px-6 py-4 hidden sm:table-cell max-w-xs">
+                            <div class="flex flex-wrap gap-1">${tagsHTML}</div>
+                        </td>
+                        <td class="px-6 py-4 text-right whitespace-nowrap text-xs font-semibold">
+                            <a href="/issues/${issue.id}" class="text-indigo-600 hover:text-indigo-900 transition-colors">Manage &rarr;</a>
+                        </td>
+                    </tr>
+                `;
+                tableBody.insertAdjacentHTML('beforeend', row);
+            });
+        } catch (err) {
+            console.error("Live search request failed:", err);
+        }
+    }
+</script>
+@endpush
