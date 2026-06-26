@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Controller;
 use App\Models\Comment;
 use App\Models\Issue;
 use Illuminate\Http\Request;
@@ -17,7 +18,7 @@ class CommentController extends Controller
 
     // AJAX: Validate and store a comment
     public function store(Request $request, Issue $issue)
-    {
+    {   
         $validated = $request->validate([
             'author_name' => 'required|string|max:255',
             'body' => 'required|string',

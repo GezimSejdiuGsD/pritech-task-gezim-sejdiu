@@ -57,10 +57,10 @@
                 </form>
 
                 <div id="comments-wrapper" class="space-y-4 divide-y divide-gray-100">
-                    </div>
+                </div>
 
                 <div id="comments-pagination" class="flex justify-between items-center pt-4 text-xs">
-                    </div>
+                </div>
             </div>
         </div>
 
@@ -76,7 +76,7 @@
                         </a>
                     </div>
                     <div>
-                        <span class="block text-gray-400 font-medium">Target Target Due Date</span>
+                        <span class="block text-gray-400 font-medium">Target Due Date</span>
                         <span class="font-medium text-gray-800 mt-0.5 block text-sm">
                             {{ $issue->due_date ? \Carbon\Carbon::parse($issue->due_date)->format('M d, Y') : 'No target date assigned' }}
                         </span>
@@ -117,6 +117,38 @@
                     </div>
                 </div>
             </div>
+
+            <div class="bg-white border border-gray-200 rounded-xl p-6 shadow-xs space-y-4">
+                <h3 class="text-sm font-bold text-gray-900 uppercase tracking-wider border-b border-gray-100 pb-2">
+                    Assigned Members
+                </h3>
+                
+                <div id="assigned-members-list" class="flex flex-wrap gap-2">
+                    @forelse($issue->users as $user)
+                        <div data-user-badge="{{ $user->id }}" class="flex items-center space-x-1.5 text-xs text-gray-700 bg-gray-50 px-2.5 py-1 border border-gray-200 rounded-full shadow-xs">
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                            <span class="font-medium">{{ $user->name }}</span>
+                        </div>
+                    @empty
+                        <p id="no-members-fallback" class="text-xs text-gray-400 italic">No team members assigned yet.</p>
+                    @endforelse
+                </div>
+
+                <div class="bg-gray-50 p-3 rounded-lg border border-gray-200 space-y-2 mt-3">
+                    <p class="text-xs font-semibold text-gray-600">Assign / Revoke Access:</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs max-h-40 overflow-y-auto pr-1">
+                        @foreach(\App\Models\User::all() as $user)
+                            <label class="flex items-center space-x-2 bg-white p-2 border border-gray-200 rounded-md cursor-pointer hover:bg-gray-100 transition-colors">
+                                <input type="checkbox" 
+                                    class="member-toggle-checkbox text-indigo-600 focus:ring-indigo-500 rounded-sm"
+                                    value="{{ $user->id }}"
+                                    {{ $issue->users->contains($user->id) ? 'checked' : '' }}>
+                                <span class="truncate font-medium text-gray-700">{{ $user->name }}</span>
+                            </label>
+                        @endforeach
+                    </div>
+                </div>
+            </div>
         </div>
 
     </div>
@@ -128,7 +160,6 @@
     const issueId = document.querySelector('[data-issue-id]').getAttribute('data-issue-id');
     const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
 
-    // Global Request Helper to handle headers boilerplate smoothly
     async function apiRequest(url, method = 'GET', body = null) {
         const config = {
             method: method,
@@ -143,10 +174,6 @@
         return response;
     }
 
-    /* |--------------------------------------------------------------------------
-    | TAG MANAGEMENT FEATURE (AJAX Inline Interaction)
-    |--------------------------------------------------------------------------
-    */
     function toggleTagManagerForm() {
         document.getElementById('inline-tag-manager').classList.toggle('hidden');
     }
@@ -162,7 +189,7 @@
 
                 if (data.success) {
                     const activeTagsContainer = document.getElementById('active-tags-list');
-                    activeTagsContainer.innerHTML = ''; // Wipe and re-render fresh elements
+                    activeTagsContainer.innerHTML = ''; 
 
                     if (data.current_tags.length === 0) {
                         activeTagsContainer.innerHTML = '<p id="no-tags-fallback" class="text-xs text-gray-400 italic">No tags attached to this issue.</p>';
@@ -183,10 +210,39 @@
         });
     });
 
-    /* |--------------------------------------------------------------------------
-    | PAGINATED COMMENTS FEATURE (AJAX Async Lifecycle)
-    |--------------------------------------------------------------------------
-    */
+    // Multiple User Assignment Checkbox Handling
+    document.querySelectorAll('.member-toggle-checkbox').forEach(checkbox => {
+        checkbox.addEventListener('change', async function() {
+            const userId = this.value;
+            const url = `/issues/${issueId}/users/toggle`;
+
+            try {
+                const response = await apiRequest(url, 'POST', { user_id: userId });
+                const data = await response.json();
+
+                if (data.success) {
+                    const container = document.getElementById('assigned-members-list');
+                    container.innerHTML = '';
+
+                    if (data.current_users.length === 0) {
+                        container.innerHTML = '<p id="no-members-fallback" class="text-xs text-gray-400 italic">No team members assigned yet.</p>';
+                    } else {
+                        data.current_users.forEach(user => {
+                            container.insertAdjacentHTML('beforeend', `
+                                <div data-user-badge="${user.id}" class="flex items-center space-x-1.5 text-xs text-gray-700 bg-gray-50 px-2.5 py-1 border border-gray-200 rounded-full shadow-xs">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                                    <span class="font-medium">${user.name}</span>
+                                </div>
+                            `);
+                        });
+                    }
+                }
+            } catch (err) {
+                console.error("User assignment adjustment sync failure:", err);
+            }
+        });
+    });
+
     async function fetchComments(page = 1) {
         const response = await apiRequest(`/issues/${issueId}/comments?page=${page}`);
         const data = await response.json();
@@ -226,7 +282,7 @@
         const container = document.getElementById('comments-pagination');
         container.innerHTML = '';
 
-        if (meta.last_page <= 1) return; // No pagination markup necessary
+        if (meta.last_page <= 1) return;
 
         const prevButton = `<button onclick="fetchComments(${meta.current_page - 1})" ${meta.current_page === 1 ? 'disabled class="text-gray-300 cursor-not-allowed"' : 'class="text-indigo-600 font-semibold hover:underline cursor-pointer"'}>&larr; Older</button>`;
         const statusSpan = `<span class="text-gray-500 font-medium">Page ${meta.current_page} of ${meta.last_page}</span>`;
@@ -239,28 +295,30 @@
     document.getElementById('comment-form').addEventListener('submit', async function(e) {
         e.preventDefault();
         const errorDiv = document.getElementById('comment-errors');
-        errorDiv.classList.add('hidden'); // Clear state
+        errorDiv.classList.add('hidden');
 
         const formData = {
             author_name: document.getElementById('author_name').value,
             body: document.getElementById('body').value
         };
 
-        const response = await apiRequest(`/issues/${issueId}/comments`, 'POST', formData);
-        const data = await response.json();
+        try {
+            const response = await apiRequest(`/issues/${issueId}/comments`, 'POST', formData);
+            const data = await response.json();
 
-        if (response.status === 201 && data.success) {
-            // Success optimization rule: clear body element, reset focus, prepend comment layout instantly
-            document.getElementById('body').value = '';
-            fetchComments(1); // Reload page 1 to showcase latest comment
-        } else if (response.status === 422) {
-            // Handle validation failures elegantly without alert prompt windows
-            errorDiv.innerHTML = Object.values(data.errors).flat().join('<br>');
-            errorDiv.classList.remove('hidden');
+            if (response.status === 201 && data.success) {
+                document.getElementById('body').value = '';
+                
+                fetchComments(1); 
+            } else if (response.status === 422) {
+                errorDiv.innerHTML = Object.values(data.errors).flat().join('<br>');
+                errorDiv.classList.remove('hidden');
+            }
+        } catch (err) {
+            console.error("Failed to post comment due to network or server error:", err);
         }
     });
 
-    // Bootstrapped Initial Invocation
     document.addEventListener('DOMContentLoaded', () => fetchComments(1));
 </script>
 @endpush

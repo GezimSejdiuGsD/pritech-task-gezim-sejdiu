@@ -2,9 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Controller;
+use Illuminate\Http\Request;
 use App\Models\Tag;
 use App\Models\Issue;
-use Illuminate\Http\Request;
 
 class TagController extends Controller
 {
@@ -18,7 +19,7 @@ class TagController extends Controller
     {
         $validated = $request->validate([
             'name' => 'required|string|unique:tags,name|max:50',
-            'color' => 'nullable|string|max:7',
+            'color' => 'nullable|string|max:7', // Supports Hex colors like #FFFFFF
         ]);
 
         Tag::create($validated);
@@ -32,7 +33,8 @@ class TagController extends Controller
         $request->validate([
             'tag_id' => 'required|exists:tags,id'
         ]);
-        
+
+        // .toggle() automatically attaches if absent, or detaches if present
         $result = $issue->tags()->toggle($request->tag_id);
         
         return response()->json([

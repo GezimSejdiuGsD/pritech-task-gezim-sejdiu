@@ -37,6 +37,36 @@
                        class="w-full mt-1 px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-hidden focus:ring-2 focus:ring-indigo-500 @error('title') border-red-500 @enderror"
                        placeholder="e.g., API authentication fails on token refresh handshake">
             </div>
+       
+            <div class="space-y-2 mt-4">
+                <label class="block text-xs font-semibold text-gray-600 uppercase tracking-wider">
+                    Assign Initial Tags
+                </label>
+                
+                @if($tags->isEmpty())
+                    <p class="text-xs text-gray-400 italic">No tags available. Create some tags first!</p>
+                @else
+                    <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                        @foreach($tags as $tag)
+                            <label class="flex items-center space-x-2 bg-gray-50 p-2.5 border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-100 transition-colors">
+                                <input type="checkbox" 
+                                    name="tags[]" 
+                                    value="{{ $tag->id }}" 
+                                    class="text-indigo-600 focus:ring-indigo-500 rounded-xs border-gray-300"
+                                    {{ is_array(old('tags')) && in_array($tag->id, old('tags')) ? 'checked' : '' }}>
+                                
+                                <span class="text-xs font-medium text-gray-700 truncate" title="{{ $tag->name }}">
+                                    {{ $tag->name }}
+                                </span>
+                            </label>
+                        @endforeach
+                    </div>
+                @endif
+                
+                @error('tags')
+                    <p class="text-xs text-red-600 mt-1">{{ $message }}</p>
+                @enderror
+            </div>
 
             <div>
                 <label for="description" class="block text-xs font-semibold text-gray-600 uppercase tracking-wider">Detailed Context & Steps to Reproduce</label>

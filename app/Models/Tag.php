@@ -2,18 +2,20 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 
 class Tag extends Model
-{
-    use HasFactory; 
+{   
+    use HasFactory;
 
-    protected $fillable = ['name', 'color'];
+    protected $fillable = [
+        'name',
+        'color',
+    ];
 
-    public function issues(): BelongsToMany
+    public function issues()
     {
-        return $this->belongsToMany(Issue::class);
+        return $this->belongsToMany(Issue::class, 'issue_tag');
     }
 }
