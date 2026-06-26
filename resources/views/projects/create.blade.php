@@ -16,7 +16,7 @@
 
         <form action="{{ route('projects.store') }}" method="POST" class="space-y-5">
             @csrf
-
+            <input type="hidden" name="user_id" value="{{ auth()->id() }}">
             <div>
                 <label for="name" class="block text-xs font-semibold text-gray-600 uppercase tracking-wider">Project Name <span class="text-red-500">*</span></label>
                 <input type="text" id="name" name="name" value="{{ old('name') }}" required 

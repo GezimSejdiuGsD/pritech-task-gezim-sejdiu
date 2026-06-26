@@ -21,8 +21,9 @@ class ProjectController extends Controller
     }
 
     public function store(Request $request)
-    {
+    {   
         $validated = $request->validate([
+            'user_id' => 'required|exists:users,id',
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
             'start_date' => 'nullable|date',
